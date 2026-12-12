@@ -1,0 +1,1445 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EcoBucket IoT Dashboard - Monitoring Pengolahan Limbah Daun</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Lucide Icons (Pinned version to avoid 404 source map warnings) -->
+    <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+    <!-- Chart.js (Pinned version without missing source map reference) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        eco: {
+                            950: '#072219',
+                            900: '#0f3d2e',
+                            800: '#134e3a',
+                            700: '#19644b',
+                            600: '#218060',
+                            500: '#2da078',
+                            100: '#e3f3ec',
+                            50: '#f4f7f5',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #f4f7f5;
+            font-family: 'Inter', sans-serif;
+        }
+        .glass-card {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(19, 78, 58, 0.08);
+            box-shadow: 0 4px 20px -2px rgba(15, 61, 46, 0.05);
+        }
+        .chamber-active {
+            border-color: #134e3a;
+            background-color: #f0fdf4;
+            box-shadow: 0 0 0 3px rgba(19, 78, 58, 0.15);
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        @keyframes pulse-ring {
+            0% { transform: scale(0.8); opacity: 0.8; }
+            100% { transform: scale(2); opacity: 0; }
+        }
+        .pulse-dot::before {
+            content: '';
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            background-color: inherit;
+            animation: pulse-ring 1.5s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased selection:bg-eco-800 selection:text-white">
+
+    <!-- Toast Notification Container (Replaces alert()) -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none"></div>
+
+    <!-- Mobile Sidebar Overlay -->
+    <div id="mobile-overlay" onclick="toggleSidebar()" class="fixed inset-0 bg-slate-900/50 z-30 hidden lg:hidden backdrop-blur-sm transition-opacity"></div>
+
+    <div class="min-h-screen flex flex-col lg:flex-row">
+        
+        <!-- LEFT SIDEBAR -->
+        <aside id="sidebar" class="fixed lg:sticky top-0 left-0 z-40 h-screen w-72 bg-eco-900 text-white flex flex-col justify-between transition-transform duration-300 -translate-x-full lg:translate-x-0 shadow-xl">
+            <div>
+                <!-- Brand Header -->
+                <div class="p-6 border-b border-eco-800/80 flex items-center justify-between">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-400 to-eco-600 flex items-center justify-center shadow-lg">
+                            <i data-lucide="leaf" class="w-6 h-6 text-white"></i>
+                        </div>
+                        <div>
+                            <h1 class="font-bold text-lg tracking-tight leading-none">EcoBucket</h1>
+                            <span class="text-[11px] text-emerald-300 font-medium tracking-wider uppercase">Smart Composter IoT</span>
+                        </div>
+                    </div>
+                    <button onclick="toggleSidebar()" class="lg:hidden p-1.5 rounded-lg text-emerald-200 hover:bg-eco-800">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+
+                <!-- Navigation Menu -->
+                <nav class="p-4 space-y-1.5">
+                    <p class="px-3 text-[11px] font-semibold text-emerald-300/70 uppercase tracking-wider mb-2">Menu Utama</p>
+                    
+                    <button onclick="switchTab('overview')" id="nav-overview" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium bg-eco-800 text-white shadow-sm transition-all">
+                        <i data-lucide="layout-dashboard" class="w-4 h-4 text-emerald-400"></i>
+                        Overview Monitoring
+                    </button>
+
+                    <button onclick="switchTab('chambers')" id="nav-chambers" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-emerald-100/80 hover:bg-eco-800/60 hover:text-white transition-all">
+                        <i data-lucide="layers" class="w-4 h-4 text-emerald-400"></i>
+                        Arsitektur 3 Ruang
+                    </button>
+
+                    <button onclick="switchTab('analytics')" id="nav-analytics" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-emerald-100/80 hover:bg-eco-800/60 hover:text-white transition-all">
+                        <i data-lucide="line-chart" class="w-4 h-4 text-emerald-400"></i>
+                        Analitik & Dampak
+                    </button>
+
+                    <button onclick="switchTab('logs')" id="nav-logs" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-emerald-100/80 hover:bg-eco-800/60 hover:text-white transition-all">
+                        <i data-lucide="clipboard-check" class="w-4 h-4 text-emerald-400"></i>
+                        Log Sensor & SNI
+                    </button>
+
+                    <button onclick="openTeamModal()" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-emerald-100/80 hover:bg-eco-800/60 hover:text-white transition-all">
+                        <i data-lucide="award" class="w-4 h-4 text-amber-400"></i>
+                        Tim UPJ & Validasi
+                    </button>
+                </nav>
+
+                <!-- Quick Demo Scenario Box in Sidebar -->
+                <div class="mx-4 mt-4 p-4 rounded-2xl bg-eco-950/60 border border-eco-700/50">
+                    <div class="flex items-center gap-2 mb-2">
+                        <i data-lucide="presentation" class="w-4 h-4 text-amber-400"></i>
+                        <span class="text-xs font-semibold text-white">Mode Demo Presentasi</span>
+                    </div>
+                    <p class="text-[11px] text-emerald-200/80 leading-relaxed mb-3">
+                        Uji respons sensor & aktuator ESP32 secara instan saat presentasi.
+                    </p>
+                    <div class="space-y-1.5">
+                        <button onclick="applyScenario('normal')" id="btn-scen-normal" class="scen-btn w-full text-left px-3 py-2 rounded-lg text-xs font-medium bg-emerald-600 text-white flex items-center justify-between transition">
+                            <span>1. Kondisi Optimal</span>
+                            <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i>
+                        </button>
+                        <button onclick="applyScenario('overheat')" id="btn-scen-overheat" class="scen-btn w-full text-left px-3 py-2 rounded-lg text-xs font-medium bg-eco-800/70 hover:bg-eco-800 text-emerald-100 flex items-center justify-between transition">
+                            <span>2. Peringatan Overheat</span>
+                            <i data-lucide="flame" class="w-3.5 h-3.5 text-amber-400"></i>
+                        </button>
+                        <button onclick="applyScenario('harvest')" id="btn-scen-harvest" class="scen-btn w-full text-left px-3 py-2 rounded-lg text-xs font-medium bg-eco-800/70 hover:bg-eco-800 text-emerald-100 flex items-center justify-between transition">
+                            <span>3. Siap Panen (92%)</span>
+                            <i data-lucide="package-check" class="w-3.5 h-3.5 text-sky-400"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Team & University Footer -->
+            <div onclick="openTeamModal()" class="cursor-pointer p-4 border-t border-eco-800/80 bg-eco-950/40 hover:bg-eco-950/70 transition">
+                <div class="flex items-center gap-2.5 mb-2">
+                    <div class="w-7 h-7 rounded-lg bg-white/10 flex items-center justify-center text-xs font-bold text-emerald-300">UPJ</div>
+                    <div>
+                        <p class="text-xs font-semibold text-white leading-tight">Universitas Pembangunan Jaya</p>
+                        <p class="text-[10px] text-emerald-300/80">Klik untuk Info Tim & Validasi</p>
+                    </div>
+                </div>
+                <p class="text-[10px] text-emerald-200/70 leading-snug">
+                    Marsha N. • Neva O. • Dwi O. • Keysa B.
+                </p>
+            </div>
+        </aside>
+
+        <!-- MAIN CONTENT AREA -->
+        <div class="flex-1 flex flex-col min-w-0">
+            
+            <!-- TOP HEADER -->
+            <header class="sticky top-0 z-20 bg-white/85 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-6 lg:px-8 py-3.5">
+                <div class="flex flex-wrap items-center justify-between gap-4">
+                    
+                    <!-- Left: Mobile Menu Trigger & Title -->
+                    <div class="flex items-center gap-3">
+                        <button onclick="toggleSidebar()" class="lg:hidden p-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50">
+                            <i data-lucide="menu" class="w-5 h-5"></i>
+                        </button>
+                        <div>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <h2 id="page-title" class="text-lg sm:text-xl font-bold text-slate-900">EcoBucket Monitoring Dashboard</h2>
+                                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                    <span class="relative flex h-2 w-2">
+                                        <span class="pulse-dot absolute inline-flex h-full w-full rounded-full bg-emerald-500"></span>
+                                        <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-600"></span>
+                                    </span>
+                                    ESP32 Online
+                                </span>
+                                <span class="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-600">
+                                    <i data-lucide="wifi" class="w-3 h-3 text-eco-700"></i>
+                                    -54 dBm (Kuat)
+                                </span>
+                            </div>
+                            <p class="text-xs text-slate-500 mt-0.5">
+                                Universitas Pembangunan Jaya • Pembaruan Terakhir: <span id="last-sync-time" class="font-mono font-semibold text-eco-800">--:--:-- WIB</span>
+                            </p>
+                        </div>
+                    </div>
+
+                    <!-- Right: Location Selector, Refresh & Live Auto-Stream Toggle -->
+                    <div class="flex items-center gap-2 sm:gap-2.5">
+                        <!-- Location Dropdown -->
+                        <div class="relative">
+                            <select id="location-select" onchange="changeLocation()" class="appearance-none bg-slate-50 border border-slate-200 text-slate-700 text-xs sm:text-sm font-medium rounded-xl pl-8 pr-8 py-2 focus:outline-none focus:ring-2 focus:ring-eco-600 cursor-pointer">
+                                <option value="Unit #01 - Kampus UPJ">Unit #01 - Kampus UPJ</option>
+                                <option value="Unit #02 - Taman Kota">Unit #02 - Taman Kota</option>
+                                <option value="Unit #03 - Area Pemukiman">Unit #03 - Area Pemukiman</option>
+                            </select>
+                            <i data-lucide="map-pin" class="w-4 h-4 text-eco-700 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                            <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                        </div>
+
+                        <!-- Manual Refresh Button -->
+                        <button onclick="manualRefresh()" title="Segarkan Data Sensor" class="p-2 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:text-eco-800 transition-all shadow-sm">
+                            <i data-lucide="refresh-cw" id="refresh-icon" class="w-4 h-4"></i>
+                        </button>
+
+                        <!-- Live Stream Toggle -->
+                        <button id="live-toggle-btn" onclick="toggleLiveStream()" class="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-eco-800 text-white hover:bg-eco-700 shadow-sm transition-all">
+                            <i data-lucide="radio" id="live-icon" class="w-4 h-4 text-emerald-300 animate-pulse"></i>
+                            <span id="live-text">Live: ON</span>
+                        </button>
+                    </div>
+                </div>
+            </header>
+
+            <!-- ALERT BANNER (Dynamic based on sensor threshold) -->
+            <div id="alert-banner" class="hidden mx-4 sm:mx-6 lg:mx-8 mt-4 p-4 rounded-2xl border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 transition-all">
+                <div class="flex items-start sm:items-center gap-3">
+                    <div id="alert-icon-box" class="p-2 rounded-xl shrink-0">
+                        <i id="alert-icon" data-lucide="alert-triangle" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h4 id="alert-title" class="text-sm font-bold">Peringatan Sistem</h4>
+                        <p id="alert-desc" class="text-xs mt-0.5">Deskripsi peringatan sensor.</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <button id="alert-action-btn" onclick="executeCoolingAction()" class="hidden px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-600 text-white hover:bg-rose-700 shadow-sm transition">
+                        Jalankan Pendinginan Cepat
+                    </button>
+                    <button onclick="applyScenario('normal')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white/90 hover:bg-white text-slate-800 shadow-sm border border-black/10 transition">
+                        Pulihkan Normal
+                    </button>
+                </div>
+            </div>
+
+            <!-- MAIN WORKSPACE -->
+            <main class="flex-1 p-4 sm:p-6 lg:p-8 space-y-6 max-w-7xl w-full mx-auto">
+
+                <!-- 1. TOP KPI TELEMETRY CARDS -->
+                <section id="section-kpi" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 sm:gap-5">
+                    
+                    <!-- KPI 1: Suhu Pengolahan -->
+                    <div class="glass-card rounded-2xl p-5 relative overflow-hidden group hover:border-eco-600/40 transition-all">
+                        <div class="flex items-start justify-between">
+                            <div>
+                                <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Suhu Pengolahan</p>
+                                <div class="flex items-baseline gap-1.5 mt-2">
+                                    <span id="kpi-temp" class="text-3xl font-extrabold text-slate-900">52.4</span>
+                                    <span class="text-base font-semibold text-slate-500">°C</span>
+                                </div>
+                            </div>
+                            <div id="kpi-temp-icon-bg" class="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
+                                <i data-lucide="thermometer" class="w-6 h-6"></i>
+                            </div>
+                        </div>
+                        <div class="mt-4 flex items-center justify-between text-xs">
+                            <span id="kpi-temp-badge" class="px-2 py-0.5 rounded-md font-semibold bg-emerald-100 text-emerald-800">Fase Termofilik Optimal</span>
+                            <span class="text-slate-400">Target: 45–60°C</span>
+                        </div>
+                        <div class="w-full bg-slate-100 h-1.5 rounded-full mt-2.5 overflow-hidden">
+                            <div id="kpi-temp-bar" class="bg-emerald-500 h-full rounded-full transition-all duration-500" style="width: 72%"></div>
+                        </div>
+                    </div>
+
+                    <!-- KPI 2: Kelembapan -->
+                    <div class="glass-card rounded-2xl p-5 relative overflow-hidden group hover:border-eco-600/40 transition-all">
+                        <div class="flex items-start justify-between">
+                            <div>
+                                <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Kelembapan Media</p>
+                                <div class="flex items-baseline gap-1.5 mt-2">
+                                    <span id="kpi-hum" class="text-3xl font-extrabold text-slate-900">58.0</span>
+                                    <span class="text-base font-semibold text-slate-500">%</span>
+                                </div>
+                            </div>
+                            <div class="w-11 h-11 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center">
+                                <i data-lucide="droplets" class="w-6 h-6"></i>
+                            </div>
+                        </div>
+                        <div class="mt-4 flex items-center justify-between text-xs">
+                            <span id="kpi-hum-badge" class="px-2 py-0.5 rounded-md font-semibold bg-sky-100 text-sky-800">Ideal Mikroba</span>
+                            <span class="text-slate-400">Target: 50–65%</span>
+                        </div>
+                        <div class="w-full bg-slate-100 h-1.5 rounded-full mt-2.5 overflow-hidden">
+                            <div id="kpi-hum-bar" class="bg-sky-500 h-full rounded-full transition-all duration-500" style="width: 58%"></div>
+                        </div>
+                    </div>
+
+                    <!-- KPI 3: Kapasitas Daun Kering -->
+                    <div class="glass-card rounded-2xl p-5 relative overflow-hidden group hover:border-eco-600/40 transition-all">
+                        <div class="flex items-start justify-between">
+                            <div>
+                                <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Ruang Penampungan</p>
+                                <div class="flex items-baseline gap-1.5 mt-2">
+                                    <span id="kpi-leaf" class="text-3xl font-extrabold text-slate-900">64</span>
+                                    <span class="text-base font-semibold text-slate-500">%</span>
+                                    <span id="kpi-leaf-kg" class="text-xs text-slate-400 ml-1">(12.8 / 20 kg)</span>
+                                </div>
+                            </div>
+                            <div class="w-11 h-11 rounded-xl bg-emerald-50 text-eco-700 flex items-center justify-center">
+                                <i data-lucide="trash-2" class="w-6 h-6"></i>
+                            </div>
+                        </div>
+                        <div class="mt-4 flex items-center justify-between text-xs">
+                            <span id="kpi-leaf-badge" class="px-2 py-0.5 rounded-md font-semibold bg-emerald-100 text-emerald-800">Tersedia Ruang</span>
+                            <span class="text-slate-400">Sensor Ultrasonik</span>
+                        </div>
+                        <div class="w-full bg-slate-100 h-1.5 rounded-full mt-2.5 overflow-hidden">
+                            <div id="kpi-leaf-bar" class="bg-eco-600 h-full rounded-full transition-all duration-500" style="width: 64%"></div>
+                        </div>
+                    </div>
+
+                    <!-- KPI 4: Hasil Kompos & Pupuk Cair Lindi -->
+                    <div class="glass-card rounded-2xl p-5 relative overflow-hidden group hover:border-eco-600/40 transition-all">
+                        <div class="flex items-start justify-between">
+                            <div>
+                                <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Hasil Kompos & Lindi</p>
+                                <div class="flex items-baseline gap-2 mt-2">
+                                    <span id="kpi-compost" class="text-2xl font-extrabold text-slate-900">7.5 <span class="text-xs font-semibold text-slate-500">kg</span></span>
+                                    <span class="text-slate-300">|</span>
+                                    <span id="kpi-lindi" class="text-2xl font-extrabold text-teal-700">3.2 <span class="text-xs font-semibold text-slate-500">L</span></span>
+                                </div>
+                            </div>
+                            <div class="w-11 h-11 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center">
+                                <i data-lucide="sprout" class="w-6 h-6"></i>
+                            </div>
+                        </div>
+                        <div class="mt-4 flex items-center justify-between text-xs">
+                            <span id="kpi-sni-badge" class="px-2 py-0.5 rounded-md font-semibold bg-teal-100 text-teal-800">pH 7.1 • C/N 15 (SNI)</span>
+                            <span id="kpi-harvest-pct" class="text-slate-500 font-medium">50% Terisi</span>
+                        </div>
+                        <div class="w-full bg-slate-100 h-1.5 rounded-full mt-2.5 overflow-hidden">
+                            <div id="kpi-harvest-bar" class="bg-teal-600 h-full rounded-full transition-all duration-500" style="width: 50%"></div>
+                        </div>
+                    </div>
+
+                </section>
+
+                <!-- 2. INTERACTIVE 3-IN-1 COMPARTMENT VISUALIZER & ACTUATOR CONTROLS -->
+                <section id="section-chambers" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                    
+                    <!-- Left: Interactive 3-in-1 Machine Diagram (7 Cols) -->
+                    <div class="lg:col-span-7 glass-card rounded-2xl p-5 sm:p-6 flex flex-col justify-between">
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-5">
+                            <div>
+                                <span class="text-[11px] font-bold uppercase tracking-wider text-eco-700 bg-eco-100 px-2.5 py-1 rounded-md">Arsitektur 3-in-1 Terpadu</span>
+                                <h3 class="text-lg font-bold text-slate-900 mt-1.5">Visualisasi Kompartemen EcoBucket</h3>
+                            </div>
+                            <span class="text-xs text-slate-500">Klik ruang untuk detail sensor</span>
+                        </div>
+
+                        <div class="grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
+                            <!-- Schematic SVG / Interactive Stack of the Machine -->
+                            <div class="md:col-span-6 flex flex-col gap-3">
+                                
+                                <!-- Chamber 1: Top -->
+                                <div onclick="selectChamber(1)" id="chamber-card-1" class="chamber-active cursor-pointer rounded-2xl border-2 border-slate-200 p-4 transition-all hover:border-eco-600 relative">
+                                    <div class="flex items-center justify-between mb-1">
+                                        <span class="text-xs font-bold text-eco-800 flex items-center gap-1.5">
+                                            <span class="w-5 h-5 rounded-full bg-eco-800 text-white text-[11px] flex items-center justify-center">1</span>
+                                            Ruang Penampungan (Atas)
+                                        </span>
+                                        <span id="c1-status-tag" class="text-[11px] font-semibold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">64% Penuh</span>
+                                    </div>
+                                    <p class="text-xs text-slate-600">Input daun kering & pencacahan awal. Dipantau sensor ultrasonik HC-SR04.</p>
+                                    <div class="mt-2.5 flex items-center gap-2">
+                                        <div class="flex-1 bg-slate-200/80 h-2 rounded-full overflow-hidden">
+                                            <div id="c1-bar" class="bg-amber-600 h-full rounded-full transition-all" style="width: 64%"></div>
+                                        </div>
+                                        <span id="c1-val" class="text-[11px] font-bold text-slate-700">12.8 kg</span>
+                                    </div>
+                                </div>
+
+                                <!-- Connector Arrow -->
+                                <div class="flex justify-center -my-1.5 text-slate-400">
+                                    <i data-lucide="arrow-down" class="w-4 h-4"></i>
+                                </div>
+
+                                <!-- Chamber 2: Middle -->
+                                <div onclick="selectChamber(2)" id="chamber-card-2" class="cursor-pointer rounded-2xl border-2 border-slate-200 bg-white p-4 transition-all hover:border-eco-600 relative">
+                                    <div class="flex items-center justify-between mb-1">
+                                        <span class="text-xs font-bold text-eco-800 flex items-center gap-1.5">
+                                            <span class="w-5 h-5 rounded-full bg-eco-800 text-white text-[11px] flex items-center justify-center">2</span>
+                                            Ruang Pengolahan (Tengah)
+                                        </span>
+                                        <span id="c2-status-tag" class="text-[11px] font-semibold px-2 py-0.5 rounded bg-amber-100 text-amber-800">Hari ke-9 / 14</span>
+                                    </div>
+                                    <p class="text-xs text-slate-600">Dekomposisi aerobik dengan aktivator mikroba & sistem aerasi otomatis.</p>
+                                    <div class="mt-2.5 flex items-center justify-between text-[11px] font-medium text-slate-700 bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-100">
+                                        <span>Suhu: <strong id="c2-temp">52.4°C</strong></span>
+                                        <span>Lembap: <strong id="c2-hum">58%</strong></span>
+                                        <span>Aerasi: <strong id="c2-fan" class="text-emerald-600">AKTIF</strong></span>
+                                    </div>
+                                </div>
+
+                                <!-- Connector Arrow -->
+                                <div class="flex justify-center -my-1.5 text-slate-400">
+                                    <i data-lucide="arrow-down" class="w-4 h-4"></i>
+                                </div>
+
+                                <!-- Chamber 3: Bottom -->
+                                <div onclick="selectChamber(3)" id="chamber-card-3" class="cursor-pointer rounded-2xl border-2 border-slate-200 bg-white p-4 transition-all hover:border-eco-600 relative">
+                                    <div class="flex items-center justify-between mb-1">
+                                        <span class="text-xs font-bold text-eco-800 flex items-center gap-1.5">
+                                            <span class="w-5 h-5 rounded-full bg-eco-800 text-white text-[11px] flex items-center justify-center">3</span>
+                                            Ruang Penyimpanan (Bawah)
+                                        </span>
+                                        <span id="c3-status-tag" class="text-[11px] font-semibold px-2 py-0.5 rounded bg-teal-100 text-teal-800">Siap Akses</span>
+                                    </div>
+                                    <p class="text-xs text-slate-600">Pintu panen kompos padat matang & tangki penampung pupuk cair lindi.</p>
+                                    <div class="mt-2.5 flex items-center justify-between text-[11px] font-medium text-slate-700 bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-100">
+                                        <span>Kompos: <strong id="c3-compost">7.5 kg</strong></span>
+                                        <span>Lindi: <strong id="c3-lindi">3.2 Liter</strong></span>
+                                    </div>
+                                </div>
+
+                            </div>
+
+                            <!-- Right Sub-panel: Active Chamber Inspector -->
+                            <div class="md:col-span-6 bg-slate-50/90 rounded-2xl p-5 border border-slate-200/80 h-full flex flex-col justify-between">
+                                <div>
+                                    <div class="flex items-center justify-between pb-3 border-b border-slate-200">
+                                        <span id="inspector-badge" class="text-xs font-bold text-eco-800 uppercase tracking-wider">Detail Ruang 1</span>
+                                        <span class="text-[11px] font-mono text-slate-400">NODE: ESP32-CH1</span>
+                                    </div>
+                                    
+                                    <h4 id="inspector-title" class="text-base font-bold text-slate-900 mt-3">Ruang Penampungan Daun Kering</h4>
+                                    <p id="inspector-desc" class="text-xs text-slate-600 mt-1 leading-relaxed">
+                                        Daun kering dari area taman/kampus dikumpulkan di bagian atas. Sensor jarak memantau volume agar tidak melebihi kapasitas maksimal 20 kg sebelum diteruskan ke ruang fermentasi.
+                                    </p>
+
+                                    <!-- Dynamic Metrics List -->
+                                    <div id="inspector-metrics" class="mt-4 space-y-2.5">
+                                        <!-- Populated by JS -->
+                                    </div>
+                                </div>
+
+                                <!-- Quick Action inside Inspector -->
+                                <div class="mt-5 pt-4 border-t border-slate-200">
+                                    <button id="inspector-action-btn" onclick="triggerChamberAction()" class="w-full py-2.5 px-4 rounded-xl bg-eco-800 hover:bg-eco-700 text-white text-xs font-semibold flex items-center justify-center gap-2 shadow-sm transition">
+                                        <i data-lucide="arrow-down-circle" class="w-4 h-4"></i>
+                                        <span id="inspector-action-text">Turunkan Daun ke Ruang Pengolahan</span>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Right: Actuator Control & SNI Quality Panel (5 Cols) -->
+                    <div class="lg:col-span-5 flex flex-col gap-6">
+                        
+                        <!-- Manual & Auto Actuator Controls -->
+                        <div class="glass-card rounded-2xl p-5 sm:p-6">
+                            <div class="flex items-center justify-between mb-4">
+                                <div>
+                                    <h3 class="text-base font-bold text-slate-900">Kontrol Aktuator & Otomasi</h3>
+                                    <p class="text-xs text-slate-500">Kendali jarak jauh via mikrokontroler ESP32</p>
+                                </div>
+                                <span class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">Auto-PID Aktif</span>
+                            </div>
+
+                            <div class="space-y-3">
+                                <!-- Actuator 1: Kipas Aerasi -->
+                                <div class="flex items-center justify-between p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
+                                    <div class="flex items-center gap-3">
+                                        <div id="act-fan-icon" class="w-9 h-9 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                                            <i data-lucide="fan" class="w-5 h-5 animate-spin" style="animation-duration: 3s;"></i>
+                                        </div>
+                                        <div>
+                                            <p class="text-xs font-bold text-slate-800">Kipas Aerasi Oksigen</p>
+                                            <p id="act-fan-sub" class="text-[11px] text-slate-500">Menjaga suhu & suplai O₂ aerobik</p>
+                                        </div>
+                                    </div>
+                                    <button onclick="toggleActuator('fan')" id="btn-act-fan" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 text-white shadow-sm transition">
+                                        ON
+                                    </button>
+                                </div>
+
+                                <!-- Actuator 2: Pompa Aktivator -->
+                                <div class="flex items-center justify-between p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
+                                    <div class="flex items-center gap-3">
+                                        <div class="w-9 h-9 rounded-lg bg-sky-100 text-sky-700 flex items-center justify-center">
+                                            <i data-lucide="spray-can" class="w-5 h-5"></i>
+                                        </div>
+                                        <div>
+                                            <p class="text-xs font-bold text-slate-800">Nozzle Aktivator Bio-EM4</p>
+                                            <p id="act-pump-sub" class="text-[11px] text-slate-500">Semprot otomatis jika kelembapan &lt; 50%</p>
+                                        </div>
+                                    </div>
+                                    <button onclick="triggerActivatorSpray()" id="btn-act-pump" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-sky-600 hover:bg-sky-700 text-white shadow-sm transition">
+                                        Semprot 5s
+                                    </button>
+                                </div>
+
+                                <!-- Actuator 3: Katup Panen Lindi -->
+                                <div class="flex items-center justify-between p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
+                                    <div class="flex items-center gap-3">
+                                        <div class="w-9 h-9 rounded-lg bg-teal-100 text-teal-700 flex items-center justify-center">
+                                            <i data-lucide="pipette" class="w-5 h-5"></i>
+                                        </div>
+                                        <div>
+                                            <p class="text-xs font-bold text-slate-800">Katup Solenoid Pupuk Lindi</p>
+                                            <p id="act-valve-sub" class="text-[11px] text-slate-500">Status: Tertutup (Tangki 3.2 L)</p>
+                                        </div>
+                                    </div>
+                                    <button onclick="toggleActuator('valve')" id="btn-act-valve" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-slate-200 text-slate-700 hover:bg-slate-300 transition">
+                                        Tutup
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- SNI 19-7030-2004 Quality Benchmark Card -->
+                        <div class="glass-card rounded-2xl p-5 sm:p-6 bg-gradient-to-br from-eco-900 to-eco-800 text-white">
+                            <div class="flex items-center justify-between mb-3">
+                                <span class="text-xs font-bold uppercase tracking-wider text-emerald-300">Standar Mutu Kompos</span>
+                                <span class="text-[11px] bg-white/15 px-2.5 py-0.5 rounded-full font-medium">SNI 19-7030-2004</span>
+                            </div>
+                            <div class="grid grid-cols-3 gap-2.5 text-center mt-3">
+                                <div class="bg-white/10 rounded-xl p-2.5 backdrop-blur-sm">
+                                    <p class="text-[10px] text-emerald-200">Rasio C/N</p>
+                                    <p id="sni-cn" class="text-base font-extrabold mt-0.5">15.2</p>
+                                    <p class="text-[10px] text-emerald-300">Target: 10–20</p>
+                                </div>
+                                <div class="bg-white/10 rounded-xl p-2.5 backdrop-blur-sm">
+                                    <p class="text-[10px] text-emerald-200">Derajat pH</p>
+                                    <p id="sni-ph" class="text-base font-extrabold mt-0.5">7.1</p>
+                                    <p class="text-[10px] text-emerald-300">Target: 6.5–8.0</p>
+                                </div>
+                                <div class="bg-white/10 rounded-xl p-2.5 backdrop-blur-sm">
+                                    <p class="text-[10px] text-emerald-200">Galat Sensor</p>
+                                    <p class="text-base font-extrabold mt-0.5">1.8%</p>
+                                    <p class="text-[10px] text-emerald-300">Target: ≤ 5%</p>
+                                </div>
+                            </div>
+                        </div>
+
+                    </div>
+                </section>
+
+                <!-- 3. REAL-TIME TELEMETRY CHARTS & CIRCULAR ECONOMY IMPACT -->
+                <section id="section-analytics" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                    
+                    <!-- Temperature & Humidity Trend Chart (8 Cols) -->
+                    <div class="lg:col-span-8 glass-card rounded-2xl p-5 sm:p-6">
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                            <div>
+                                <h3 class="text-base font-bold text-slate-900">Grafik Tren Suhu & Kelembapan Real-Time</h3>
+                                <p class="text-xs text-slate-500">Pemantauan fase dekomposisi termofilik & kelembapan ruang pengolahan</p>
+                            </div>
+                            <div class="flex items-center gap-4 text-xs font-medium">
+                                <span class="flex items-center gap-1.5 text-slate-700">
+                                    <span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span> Suhu (°C)
+                                </span>
+                                <span class="flex items-center gap-1.5 text-slate-700">
+                                    <span class="w-2.5 h-2.5 rounded-full bg-sky-500"></span> Kelembapan (%)
+                                </span>
+                            </div>
+                        </div>
+                        <div class="relative h-64 w-full">
+                            <canvas id="telemetryChart"></canvas>
+                        </div>
+                    </div>
+
+                    <!-- Environmental & Economic Impact Card (4 Cols) -->
+                    <div class="lg:col-span-4 glass-card rounded-2xl p-5 sm:p-6 flex flex-col justify-between">
+                        <div>
+                            <h3 class="text-base font-bold text-slate-900">Dampak Ekonomi Sirkular</h3>
+                            <p class="text-xs text-slate-500">Akumulasi reduksi pembakaran daun terbuka</p>
+                            
+                            <div class="relative h-44 w-full my-3 flex items-center justify-center">
+                                <canvas id="yieldChart"></canvas>
+                            </div>
+                        </div>
+
+                        <div class="space-y-2 pt-3 border-t border-slate-100 text-xs">
+                            <div class="flex justify-between items-center">
+                                <span class="text-slate-500">Total Daun Terolah (Bulan Ini)</span>
+                                <span class="font-bold text-slate-800">142.5 kg</span>
+                            </div>
+                            <div class="flex justify-between items-center">
+                                <span class="text-slate-500">Emisi CO₂ Dicegah (Open Burning)</span>
+                                <span class="font-bold text-emerald-700">-208.4 kg CO₂e</span>
+                            </div>
+                            <div class="flex justify-between items-center">
+                                <span class="text-slate-500">Estimasi Nilai Ekonomi Pupuk</span>
+                                <span class="font-bold text-eco-800">Rp 485.000</span>
+                            </div>
+                        </div>
+                    </div>
+
+                </section>
+
+                <!-- 4. LIVE SENSOR LOGS & CSV EXPORT -->
+                <section id="section-logs" class="glass-card rounded-2xl p-5 sm:p-6">
+                    <div class="flex flex-wrap items-center justify-between gap-4 mb-4">
+                        <div>
+                            <h3 class="text-base font-bold text-slate-900">Log Data Sensor ESP32 & Validasi Evaluasi</h3>
+                            <p class="text-xs text-slate-500">Pencatatan otomatis untuk analisis efektivitas & uji kelayakan SNI 19-7030-2004</p>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <button onclick="openTeamModal()" class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-eco-800 bg-eco-100 hover:bg-eco-200/70 transition">
+                                <i data-lucide="award" class="w-3.5 h-3.5"></i>
+                                Target Validasi
+                            </button>
+                            <button onclick="clearLogs()" class="px-3 py-2 rounded-xl text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition">
+                                Reset Log
+                            </button>
+                            <button onclick="exportCSV()" class="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-eco-800 hover:bg-eco-700 text-white shadow-sm transition">
+                                <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                                Unduh Laporan CSV
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="overflow-x-auto rounded-xl border border-slate-200/80">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-slate-50 text-slate-500 text-[11px] uppercase tracking-wider border-b border-slate-200">
+                                    <th class="py-3 px-4 font-semibold">Timestamp (WIB)</th>
+                                    <th class="py-3 px-4 font-semibold">Unit Lokasi</th>
+                                    <th class="py-3 px-4 font-semibold">Suhu (°C)</th>
+                                    <th class="py-3 px-4 font-semibold">Kelembapan (%)</th>
+                                    <th class="py-3 px-4 font-semibold">Kapasitas</th>
+                                    <th class="py-3 px-4 font-semibold">Derajat pH</th>
+                                    <th class="py-3 px-4 font-semibold">Status Sistem</th>
+                                </tr>
+                            </thead>
+                            <tbody id="sensor-log-body" class="divide-y divide-slate-100 text-xs text-slate-700">
+                                <!-- Populated dynamically by JS -->
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+
+            </main>
+        </div>
+    </div>
+
+    <!-- MODAL: INFO TIM UPJ & SPESIFIKASI VALIDASI PROYEK -->
+    <div id="team-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+        <div class="bg-white rounded-3xl max-w-2xl w-full overflow-hidden shadow-2xl border border-slate-200 animate-fade-in">
+            <!-- Modal Header -->
+            <div class="bg-gradient-to-r from-eco-900 to-eco-800 p-6 text-white flex items-start justify-between">
+                <div>
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-300 bg-white/10 px-2.5 py-1 rounded-full">Sustainable Urban Development Project • 2026</span>
+                    <h3 class="text-xl font-bold mt-2">Tim Pengembang & Matriks Validasi EcoBucket</h3>
+                    <p class="text-xs text-emerald-100/80 mt-0.5">Universitas Pembangunan Jaya — Mesin Pengolahan Limbah Daun Kering Berbasis IoT</p>
+                </div>
+                <button onclick="closeTeamModal()" class="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white transition">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- Modal Body -->
+            <div class="p-6 space-y-6 max-h-[75vh] overflow-y-auto">
+                <!-- Team Members -->
+                <div>
+                    <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">Anggota Tim Peneliti (Universitas Pembangunan Jaya)</h4>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center gap-3">
+                            <div class="w-9 h-9 rounded-full bg-eco-800 text-white font-bold text-xs flex items-center justify-center">MN</div>
+                            <div>
+                                <p class="text-xs font-bold text-slate-900">Marsha Nadzeges Nasution</p>
+                                <p class="text-[11px] text-slate-500">NIM: 2023021146</p>
+                            </div>
+                        </div>
+                        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center gap-3">
+                            <div class="w-9 h-9 rounded-full bg-eco-700 text-white font-bold text-xs flex items-center justify-center">NO</div>
+                            <div>
+                                <p class="text-xs font-bold text-slate-900">Neva Oktavia Ramadhina</p>
+                                <p class="text-[11px] text-slate-500">NIM: 2025081040</p>
+                            </div>
+                        </div>
+                        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center gap-3">
+                            <div class="w-9 h-9 rounded-full bg-teal-700 text-white font-bold text-xs flex items-center justify-center">DO</div>
+                            <div>
+                                <p class="text-xs font-bold text-slate-900">Dwi Oktaviani</p>
+                                <p class="text-[11px] text-slate-500">NIM: 2024011038</p>
+                            </div>
+                        </div>
+                        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center gap-3">
+                            <div class="w-9 h-9 rounded-full bg-emerald-700 text-white font-bold text-xs flex items-center justify-center">KB</div>
+                            <div>
+                                <p class="text-xs font-bold text-slate-900">Keysa Balqis Muhidin</p>
+                                <p class="text-[11px] text-slate-500">NIM: 2025021021</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Validation Specifications Table -->
+                <div>
+                    <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">Spesifikasi Target Validasi & Standar Uji</h4>
+                    <div class="overflow-hidden rounded-xl border border-slate-200">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-slate-50 text-slate-600 border-b border-slate-200">
+                                <tr>
+                                    <th class="py-2.5 px-3.5 font-semibold">Aspek Evaluasi</th>
+                                    <th class="py-2.5 px-3.5 font-semibold">Metode Validasi</th>
+                                    <th class="py-2.5 px-3.5 font-semibold">Target Keberhasilan</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100 text-slate-700">
+                                <tr>
+                                    <td class="py-2.5 px-3.5 font-semibold">Akurasi Sensor IoT</td>
+                                    <td class="py-2.5 px-3.5">Kalibrasi alat ukur referensi</td>
+                                    <td class="py-2.5 px-3.5"><span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-semibold">Galat ≤ 5%</span></td>
+                                </tr>
+                                <tr>
+                                    <td class="py-2.5 px-3.5 font-semibold">Kualitas Kompos Padat</td>
+                                    <td class="py-2.5 px-3.5">Uji Lab (SNI 19-7030-2004)</td>
+                                    <td class="py-2.5 px-3.5"><span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-semibold">C/N 10–20, pH 6,5–8,0</span></td>
+                                </tr>
+                                <tr>
+                                    <td class="py-2.5 px-3.5 font-semibold">Pupuk Cair Lindi</td>
+                                    <td class="py-2.5 px-3.5">Uji perkecambahan benih</td>
+                                    <td class="py-2.5 px-3.5"><span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-semibold">Indeks &gt; 80%</span></td>
+                                </tr>
+                                <tr>
+                                    <td class="py-2.5 px-3.5 font-semibold">Penerimaan Pengguna</td>
+                                    <td class="py-2.5 px-3.5">Kuesioner UAT (Skala Likert)</td>
+                                    <td class="py-2.5 px-3.5"><span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-semibold">Skor ≥ 4,0 / 5,0</span></td>
+                                </tr>
+                                <tr>
+                                    <td class="py-2.5 px-3.5 font-semibold">Kelayakan Bisnis</td>
+                                    <td class="py-2.5 px-3.5">Analisis NPV, IRR, Net B/C</td>
+                                    <td class="py-2.5 px-3.5"><span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-semibold">NPV &gt; 0, Net B/C &gt; 1</span></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Modal Footer -->
+            <div class="px-6 py-4 bg-slate-50 border-t border-slate-200 flex justify-end">
+                <button onclick="closeTeamModal()" class="px-5 py-2 rounded-xl bg-eco-800 hover:bg-eco-700 text-white text-xs font-semibold transition">
+                    Tutup Informasi
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- APPLICATION LOGIC -->
+    <script>
+        // Initialize Lucide Icons
+        lucide.createIcons();
+
+        // --- STATE MANAGEMENT ---
+        const state = {
+            location: 'Unit #01 - Kampus UPJ',
+            liveStream: true,
+            scenario: 'normal', // 'normal', 'overheat', 'harvest'
+            selectedChamber: 1,
+            temp: 52.4,
+            humidity: 58.0,
+            leafPct: 64,
+            leafKg: 12.8,
+            compostKg: 7.5,
+            lindiLiters: 3.2,
+            harvestPct: 50,
+            dayCount: 9,
+            ph: 7.1,
+            cnRatio: 15.2,
+            actuators: {
+                fan: true,
+                valve: false
+            },
+            logs: []
+        };
+
+        // --- INITIALIZE CHARTS ---
+        const ctxTelemetry = document.getElementById('telemetryChart').getContext('2d');
+        const initialLabels = ['18:45:10', '18:46:10', '18:47:10', '18:48:10', '18:49:10', '18:50:10', '18:51:10', '18:52:10'];
+        const initialTemp = [49.8, 50.4, 51.1, 51.6, 52.0, 52.2, 52.5, 52.4];
+        const initialHum = [56.0, 56.5, 57.2, 57.0, 58.1, 58.4, 57.9, 58.0];
+
+        const telemetryChart = new Chart(ctxTelemetry, {
+            type: 'line',
+            data: {
+                labels: initialLabels,
+                datasets: [
+                    {
+                        label: 'Suhu (°C)',
+                        data: initialTemp,
+                        borderColor: '#f59e0b',
+                        backgroundColor: 'rgba(245, 158, 11, 0.12)',
+                        borderWidth: 2.5,
+                        tension: 0.35,
+                        fill: true,
+                        pointRadius: 3,
+                        pointBackgroundColor: '#f59e0b'
+                    },
+                    {
+                        label: 'Kelembapan (%)',
+                        data: initialHum,
+                        borderColor: '#0ea5e9',
+                        backgroundColor: 'rgba(14, 165, 233, 0.08)',
+                        borderWidth: 2.5,
+                        tension: 0.35,
+                        fill: true,
+                        pointRadius: 3,
+                        pointBackgroundColor: '#0ea5e9'
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: { mode: 'index', intersect: false },
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        backgroundColor: '#0f3d2e',
+                        titleFont: { family: 'Inter', size: 12 },
+                        bodyFont: { family: 'Inter', size: 12 },
+                        padding: 10,
+                        cornerRadius: 8
+                    }
+                },
+                scales: {
+                    x: {
+                        grid: { display: false },
+                        ticks: { font: { family: 'Inter', size: 11 }, color: '#64748b' }
+                    },
+                    y: {
+                        min: 20,
+                        max: 80,
+                        grid: { color: '#f1f5f9' },
+                        ticks: { font: { family: 'Inter', size: 11 }, color: '#64748b' }
+                    }
+                }
+            }
+        });
+
+        const ctxYield = document.getElementById('yieldChart').getContext('2d');
+        const yieldChart = new Chart(ctxYield, {
+            type: 'doughnut',
+            data: {
+                labels: ['Kompos Padat (kg)', 'Pupuk Cair Lindi (L)', 'Penyusutan Uap/Gas'],
+                datasets: [{
+                    data: [55, 25, 20],
+                    backgroundColor: ['#134e3a', '#0d9488', '#cbd5e1'],
+                    borderWidth: 0,
+                    hoverOffset: 4
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                cutout: '68%',
+                plugins: {
+                    legend: {
+                        position: 'bottom',
+                        labels: {
+                            boxWidth: 10,
+                            padding: 12,
+                            font: { family: 'Inter', size: 11 },
+                            color: '#475569'
+                        }
+                    }
+                }
+            }
+        });
+
+        // --- HELPER: TOAST NOTIFICATION ---
+        function showToast(title, message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            
+            const colors = {
+                info: 'bg-eco-900 text-white border-eco-700',
+                success: 'bg-emerald-800 text-white border-emerald-600',
+                warning: 'bg-amber-600 text-white border-amber-500',
+                danger: 'bg-rose-700 text-white border-rose-500'
+            };
+
+            toast.className = `pointer-events-auto p-3.5 rounded-xl border shadow-lg flex items-start gap-3 transform transition-all duration-300 translate-y-2 opacity-0 ${colors[type] || colors.info}`;
+            toast.innerHTML = `
+                <i data-lucide="bell-ring" class="w-4 h-4 shrink-0 mt-0.5"></i>
+                <div class="flex-1">
+                    <p class="text-xs font-bold">${title}</p>
+                    <p class="text-[11px] opacity-90 mt-0.5">${message}</p>
+                </div>
+            `;
+            container.appendChild(toast);
+            lucide.createIcons();
+
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3500);
+        }
+
+        // --- UI RENDERING & UPDATES ---
+        function updateUI() {
+            // 1. Update Top KPI Cards
+            document.getElementById('kpi-temp').textContent = state.temp.toFixed(1);
+            document.getElementById('kpi-hum').textContent = state.humidity.toFixed(1);
+            document.getElementById('kpi-leaf').textContent = Math.round(state.leafPct);
+            document.getElementById('kpi-leaf-kg').textContent = `(${state.leafKg.toFixed(1)} / 20 kg)`;
+            document.getElementById('kpi-compost').innerHTML = `${state.compostKg.toFixed(1)} <span class="text-xs font-semibold text-slate-500">kg</span>`;
+            document.getElementById('kpi-lindi').innerHTML = `${state.lindiLiters.toFixed(1)} <span class="text-xs font-semibold text-slate-500">L</span>`;
+            document.getElementById('kpi-harvest-pct').textContent = `${Math.round(state.harvestPct)}% Terisi`;
+
+            // Progress Bars
+            const tempPct = Math.min(100, Math.max(0, ((state.temp - 25) / 50) * 100));
+            document.getElementById('kpi-temp-bar').style.width = `${tempPct}%`;
+            document.getElementById('kpi-hum-bar').style.width = `${Math.min(100, state.humidity)}%`;
+            document.getElementById('kpi-leaf-bar').style.width = `${Math.min(100, state.leafPct)}%`;
+            document.getElementById('kpi-harvest-bar').style.width = `${Math.min(100, state.harvestPct)}%`;
+
+            // Temperature Status Styling (Mesofilik / Termofilik / Pematangan)
+            const tempBadge = document.getElementById('kpi-temp-badge');
+            const tempBar = document.getElementById('kpi-temp-bar');
+            if (state.temp > 62) {
+                tempBadge.className = 'px-2 py-0.5 rounded-md font-semibold bg-rose-100 text-rose-800';
+                tempBadge.textContent = 'Peringatan Overheat!';
+                tempBar.className = 'bg-rose-500 h-full rounded-full transition-all duration-500';
+            } else if (state.temp >= 45) {
+                tempBadge.className = 'px-2 py-0.5 rounded-md font-semibold bg-emerald-100 text-emerald-800';
+                tempBadge.textContent = 'Fase Termofilik Optimal';
+                tempBar.className = 'bg-emerald-500 h-full rounded-full transition-all duration-500';
+            } else if (state.dayCount >= 13) {
+                tempBadge.className = 'px-2 py-0.5 rounded-md font-semibold bg-teal-100 text-teal-800';
+                tempBadge.textContent = 'Fase Pematangan (Matang)';
+                tempBar.className = 'bg-teal-500 h-full rounded-full transition-all duration-500';
+            } else {
+                tempBadge.className = 'px-2 py-0.5 rounded-md font-semibold bg-amber-100 text-amber-800';
+                tempBadge.textContent = 'Fase Mesofilik Awal';
+                tempBar.className = 'bg-amber-500 h-full rounded-full transition-all duration-500';
+            }
+
+            // Leaf Capacity Styling
+            const leafBadge = document.getElementById('kpi-leaf-badge');
+            if (state.leafPct >= 90) {
+                leafBadge.className = 'px-2 py-0.5 rounded-md font-semibold bg-amber-100 text-amber-800';
+                leafBadge.textContent = 'Hampir Penuh!';
+            } else {
+                leafBadge.className = 'px-2 py-0.5 rounded-md font-semibold bg-emerald-100 text-emerald-800';
+                leafBadge.textContent = 'Tersedia Ruang';
+            }
+
+            // 2. Update 3-Chamber Visualizer Cards
+            document.getElementById('c1-status-tag').textContent = `${Math.round(state.leafPct)}% Penuh`;
+            document.getElementById('c1-bar').style.width = `${Math.round(state.leafPct)}%`;
+            document.getElementById('c1-val').textContent = `${state.leafKg.toFixed(1)} kg`;
+
+            document.getElementById('c2-status-tag').textContent = `Hari ke-${state.dayCount} / 14`;
+            document.getElementById('c2-temp').textContent = `${state.temp.toFixed(1)}°C`;
+            document.getElementById('c2-hum').textContent = `${Math.round(state.humidity)}%`;
+            const c2Fan = document.getElementById('c2-fan');
+            c2Fan.textContent = state.actuators.fan ? 'AKTIF' : 'MATI';
+            c2Fan.className = state.actuators.fan ? 'text-emerald-600' : 'text-slate-400';
+
+            document.getElementById('c3-status-tag').textContent = state.harvestPct >= 85 ? 'Siap Panen!' : 'Siap Akses';
+            document.getElementById('c3-compost').textContent = `${state.compostKg.toFixed(1)} kg`;
+            document.getElementById('c3-lindi').textContent = `${state.lindiLiters.toFixed(1)} Liter`;
+
+            // 3. Update SNI Card
+            document.getElementById('sni-cn').textContent = state.cnRatio.toFixed(1);
+            document.getElementById('sni-ph').textContent = state.ph.toFixed(1);
+            document.getElementById('kpi-sni-badge').textContent = `pH ${state.ph.toFixed(1)} • C/N ${Math.round(state.cnRatio)} (SNI)`;
+
+            // 4. Update Actuator Buttons
+            const btnFan = document.getElementById('btn-act-fan');
+            const fanIcon = document.getElementById('act-fan-icon');
+            if (state.actuators.fan) {
+                btnFan.textContent = 'ON';
+                btnFan.className = 'px-3.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 text-white shadow-sm transition';
+                fanIcon.innerHTML = '<i data-lucide="fan" class="w-5 h-5 animate-spin" style="animation-duration: 2.5s;"></i>';
+            } else {
+                btnFan.textContent = 'OFF';
+                btnFan.className = 'px-3.5 py-1.5 rounded-lg text-xs font-bold bg-slate-200 text-slate-700 transition';
+                fanIcon.innerHTML = '<i data-lucide="fan" class="w-5 h-5"></i>';
+            }
+
+            const btnValve = document.getElementById('btn-act-valve');
+            const valveSub = document.getElementById('act-valve-sub');
+            if (state.actuators.valve) {
+                btnValve.textContent = 'Terbuka';
+                btnValve.className = 'px-3.5 py-1.5 rounded-lg text-xs font-bold bg-teal-600 text-white shadow-sm transition';
+                valveSub.textContent = 'Status: Mengalirkan Pupuk Lindi...';
+            } else {
+                btnValve.textContent = 'Tutup';
+                btnValve.className = 'px-3.5 py-1.5 rounded-lg text-xs font-bold bg-slate-200 text-slate-700 hover:bg-slate-300 transition';
+                valveSub.textContent = `Status: Tertutup (Tangki ${state.lindiLiters.toFixed(1)} L)`;
+            }
+
+            // 5. Update Inspector Detail
+            renderInspector();
+            lucide.createIcons();
+        }
+
+        // --- CHAMBER INSPECTOR LOGIC ---
+        function selectChamber(num) {
+            state.selectedChamber = num;
+            [1, 2, 3].forEach(i => {
+                const el = document.getElementById(`chamber-card-${i}`);
+                if (i === num) {
+                    el.classList.add('chamber-active');
+                    el.classList.remove('bg-white');
+                } else {
+                    el.classList.remove('chamber-active');
+                    el.classList.add('bg-white');
+                }
+            });
+            renderInspector();
+            lucide.createIcons();
+        }
+
+        function renderInspector() {
+            const badge = document.getElementById('inspector-badge');
+            const title = document.getElementById('inspector-title');
+            const desc = document.getElementById('inspector-desc');
+            const metrics = document.getElementById('inspector-metrics');
+            const btnText = document.getElementById('inspector-action-text');
+
+            if (state.selectedChamber === 1) {
+                badge.textContent = 'Detail Ruang 1 • Penampungan';
+                title.textContent = 'Ruang Penampungan Daun Kering';
+                desc.textContent = 'Daun kering dikumpulkan menjadi satu di kompartemen atas. Sensor jarak ultrasonik memantau ketinggian tumpukan daun secara real-time.';
+                metrics.innerHTML = `
+                    <div class="flex justify-between items-center bg-white p-2.5 rounded-xl border border-slate-200/70 text-xs">
+                        <span class="text-slate-500">Volume Terisi</span>
+                        <span class="font-bold text-slate-800">${Math.round(state.leafPct)}% (${state.leafKg.toFixed(1)} kg)</span>
+                    </div>
+                    <div class="flex justify-between items-center bg-white p-2.5 rounded-xl border border-slate-200/70 text-xs">
+                        <span class="text-slate-500">Sensor Ultrasonik HC-SR04</span>
+                        <span class="font-semibold text-emerald-700">Normal (Galat 1.2%)</span>
+                    </div>
+                    <div class="flex justify-between items-center bg-white p-2.5 rounded-xl border border-slate-200/70 text-xs">
+                        <span class="text-slate-500">Estimasi Rasio Karbon (C)</span>
+                        <span class="font-bold text-slate-800">Tinggi (Daun Kering)</span>
+                    </div>
+                `;
+                btnText.textContent = 'Salurkan Daun ke Ruang Pengolahan';
+            } else if (state.selectedChamber === 2) {
+                badge.textContent = 'Detail Ruang 2 • Pengolahan';
+                title.textContent = 'Ruang Fermentasi & Dekomposisi';
+                desc.textContent = 'Proses penguraian biologis dibantu aktivator mikroba dan sistem aerasi. Sensor DHT22/DS18B20 menjaga suhu fase termofilik.';
+                metrics.innerHTML = `
+                    <div class="flex justify-between items-center bg-white p-2.5 rounded-xl border border-slate-200/70 text-xs">
+                        <span class="text-slate-500">Suhu Inti Kompos</span>
+                        <span class="font-bold text-amber-600">${state.temp.toFixed(1)} °C</span>
+                    </div>
+                    <div class="flex justify-between items-center bg-white p-2.5 rounded-xl border border-slate-200/70 text-xs">
+                        <span class="text-slate-500">Kelembapan Relatif</span>
+                        <span class="font-bold text-sky-600">${state.humidity.toFixed(1)} %</span>
+                    </div>
+                    <div class="flex justify-between items-center bg-white p-2.5 rounded-xl border border-slate-200/70 text-xs">
+                        <span class="text-slate-500">Progres Siklus Batch</span>
+                        <span class="font-bold text-eco-800">Hari ke-${state.dayCount} dari 14 Hari</span>
+                    </div>
+                `;
+                btnText.textContent = 'Semprot Aktivator Bio-EM4 Sekarang';
+            } else {
+                badge.textContent = 'Detail Ruang 3 • Penyimpanan';
+                title.textContent = 'Ruang Panen Kompos & Lindi';
+                desc.textContent = 'Kompos padat matang tersaring di laci bawah dan pupuk cair lindi tertampung di tangki dengan keran panen praktis.';
+                metrics.innerHTML = `
+                    <div class="flex justify-between items-center bg-white p-2.5 rounded-xl border border-slate-200/70 text-xs">
+                        <span class="text-slate-500">Kompos Padat Siap Panen</span>
+                        <span class="font-bold text-emerald-700">${state.compostKg.toFixed(1)} kg (SNI)</span>
+                    </div>
+                    <div class="flex justify-between items-center bg-white p-2.5 rounded-xl border border-slate-200/70 text-xs">
+                        <span class="text-slate-500">Pupuk Cair Lindi</span>
+                        <span class="font-bold text-teal-700">${state.lindiLiters.toFixed(1)} Liter</span>
+                    </div>
+                    <div class="flex justify-between items-center bg-white p-2.5 rounded-xl border border-slate-200/70 text-xs">
+                        <span class="text-slate-500">Indeks Perkecambahan Lindi</span>
+                        <span class="font-bold text-slate-800">86% (Target &gt; 80%)</span>
+                    </div>
+                `;
+                btnText.textContent = 'Catat Panen & Kosongkan Ruang 3';
+            }
+        }
+
+        function triggerChamberAction() {
+            if (state.selectedChamber === 1) {
+                if (state.leafKg <= 1) {
+                    showToast('Ruang 1 Kosong', 'Tambahkan daun kering terlebih dahulu.', 'warning');
+                    return;
+                }
+                const moved = Math.min(state.leafKg, 5.0);
+                state.leafKg = Math.max(0, state.leafKg - moved);
+                state.leafPct = (state.leafKg / 20) * 100;
+                showToast('Transfer Berhasil', `${moved.toFixed(1)} kg daun kering masuk ke Ruang Pengolahan.`, 'success');
+            } else if (state.selectedChamber === 2) {
+                triggerActivatorSpray();
+            } else {
+                state.compostKg = 0.5;
+                state.lindiLiters = 0.2;
+                state.harvestPct = 5;
+                applyScenario('normal');
+                showToast('Panen Tercatat', 'Kompos padat & pupuk lindi berhasil dipanen. Kapasitas Ruang 3 di-reset.', 'success');
+            }
+            updateUI();
+        }
+
+        // --- ACTUATOR CONTROLS ---
+        function toggleActuator(type) {
+            if (type === 'fan') {
+                state.actuators.fan = !state.actuators.fan;
+                showToast(
+                    state.actuators.fan ? 'Kipas Aerasi Diaktifkan' : 'Kipas Aerasi Dimatikan',
+                    state.actuators.fan ? 'Sirkulasi oksigen berjalan untuk menstabilkan suhu.' : 'Mode hemat daya diaktifkan.',
+                    'info'
+                );
+            } else if (type === 'valve') {
+                state.actuators.valve = !state.actuators.valve;
+                showToast(
+                    state.actuators.valve ? 'Katup Lindi Dibuka' : 'Katup Lindi Ditutup',
+                    state.actuators.valve ? 'Pupuk cair lindi siap ditampung ke jerigen.' : 'Aliran tangki lindi ditutup rapat.',
+                    'info'
+                );
+            }
+            updateUI();
+        }
+
+        function triggerActivatorSpray() {
+            state.humidity = Math.min(65, state.humidity + 3.5);
+            showToast('Nozzle Aktivator Aktif', 'Menyemprotkan larutan Bio-EM4 selama 5 detik. Kelembapan meningkat.', 'success');
+            updateUI();
+        }
+
+        // --- DEMO SCENARIOS FOR PRESENTATION ---
+        function applyScenario(mode) {
+            state.scenario = mode;
+            const banner = document.getElementById('alert-banner');
+            const bannerIconBox = document.getElementById('alert-icon-box');
+            const bannerTitle = document.getElementById('alert-title');
+            const bannerDesc = document.getElementById('alert-desc');
+            const coolingBtn = document.getElementById('alert-action-btn');
+
+            // Update sidebar button active states
+            document.querySelectorAll('.scen-btn').forEach(b => {
+                b.classList.remove('bg-emerald-600', 'text-white');
+                b.classList.add('bg-eco-800/70', 'text-emerald-100');
+            });
+            const activeBtn = document.getElementById(`btn-scen-${mode}`);
+            if (activeBtn) {
+                activeBtn.classList.remove('bg-eco-800/70', 'text-emerald-100');
+                activeBtn.classList.add('bg-emerald-600', 'text-white');
+            }
+
+            if (mode === 'normal') {
+                state.temp = 52.4;
+                state.humidity = 58.0;
+                state.leafPct = 64;
+                state.leafKg = 12.8;
+                state.compostKg = 7.5;
+                state.lindiLiters = 3.2;
+                state.harvestPct = 50;
+                state.dayCount = 9;
+                state.ph = 7.1;
+                state.cnRatio = 15.2;
+                state.actuators.fan = true;
+                banner.classList.add('hidden');
+                coolingBtn.classList.add('hidden');
+                showToast('Mode Optimal Aktif', 'Fase Termofilik (~52°C) berjalan stabil sesuai standar SNI.', 'success');
+            } else if (mode === 'overheat') {
+                state.temp = 66.8;
+                state.humidity = 46.5;
+                state.actuators.fan = true;
+                banner.className = 'mx-4 sm:mx-6 lg:mx-8 mt-4 p-4 rounded-2xl border bg-rose-50 border-rose-200 text-rose-900 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4';
+                bannerIconBox.className = 'p-2 rounded-xl bg-rose-100 text-rose-600 shrink-0';
+                bannerTitle.textContent = 'Peringatan Suhu Tinggi (66.8°C) — Kipas Aerasi Otomatis Menyala!';
+                bannerDesc.textContent = 'Suhu ruang pengolahan melewati batas 60°C. Sistem mengaktifkan kipas aerasi & opsi pendinginan semprot.';
+                banner.classList.remove('hidden');
+                coolingBtn.classList.remove('hidden');
+                showToast('Simulasi Overheat', 'Suhu melonjak >65°C! Kipas aerasi otomatis menyala.', 'danger');
+            } else if (mode === 'harvest') {
+                state.temp = 36.5;
+                state.humidity = 54.0;
+                state.leafPct = 88;
+                state.leafKg = 17.6;
+                state.compostKg = 13.8;
+                state.lindiLiters = 4.6;
+                state.harvestPct = 92;
+                state.dayCount = 14;
+                state.ph = 7.2;
+                state.cnRatio = 15.0;
+                banner.className = 'mx-4 sm:mx-6 lg:mx-8 mt-4 p-4 rounded-2xl border bg-teal-50 border-teal-200 text-teal-900 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4';
+                bannerIconBox.className = 'p-2 rounded-xl bg-teal-100 text-teal-700 shrink-0';
+                bannerTitle.textContent = 'Hari ke-14: Kompos & Lindi Siap Panen (Kapasitas 92%)!';
+                bannerDesc.textContent = 'Kualitas memenuhi SNI 19-7030-2004 (pH 7.2, rasio C/N 15:1). Silakan buka pintu akses Ruang 3 untuk panen.';
+                banner.classList.remove('hidden');
+                coolingBtn.classList.add('hidden');
+                showToast('Kompos & Lindi Siap Panen', 'Kapasitas penyimpanan mencapai 92% dengan pH 7.2 dan C/N 15:1.', 'info');
+            }
+
+            pushTelemetryPoint();
+            updateUI();
+        }
+
+        function executeCoolingAction() {
+            state.temp = 57.5;
+            state.humidity = 56.0;
+            state.actuators.fan = true;
+            document.getElementById('alert-banner').classList.add('hidden');
+            showToast('Pendinginan Cepat Berhasil', 'Aerasi penuh & misting air menurunkan suhu kembali ke 57.5°C.', 'success');
+            pushTelemetryPoint();
+            updateUI();
+        }
+
+        // --- REAL-TIME DATA STREAMING & LOGS ---
+        function getFormattedTime() {
+            const now = new Date();
+            return now.toTimeString().split(' ')[0];
+        }
+
+        function pushTelemetryPoint() {
+            const timeStr = getFormattedTime();
+            document.getElementById('last-sync-time').textContent = `${timeStr} WIB`;
+
+            // Update Chart
+            telemetryChart.data.labels.push(timeStr);
+            telemetryChart.data.datasets[0].data.push(Number(state.temp.toFixed(1)));
+            telemetryChart.data.datasets[1].data.push(Number(state.humidity.toFixed(1)));
+
+            if (telemetryChart.data.labels.length > 12) {
+                telemetryChart.data.labels.shift();
+                telemetryChart.data.datasets[0].data.shift();
+                telemetryChart.data.datasets[1].data.shift();
+            }
+            telemetryChart.update('none');
+
+            // Add to Log Table
+            let statusText = 'Optimal (SNI)';
+            let statusClass = 'bg-emerald-100 text-emerald-800';
+            if (state.temp > 62) {
+                statusText = 'Overheat • Aerasi ON';
+                statusClass = 'bg-rose-100 text-rose-800';
+            } else if (state.harvestPct >= 90) {
+                statusText = 'Siap Panen (92%)';
+                statusClass = 'bg-teal-100 text-teal-800';
+            }
+
+            const logEntry = {
+                time: timeStr,
+                location: state.location,
+                temp: state.temp.toFixed(1),
+                humidity: state.humidity.toFixed(1),
+                leafPct: Math.round(state.leafPct),
+                ph: state.ph.toFixed(1),
+                status: statusText,
+                statusClass: statusClass
+            };
+
+            state.logs.unshift(logEntry);
+            if (state.logs.length > 8) state.logs.pop();
+            renderLogTable();
+        }
+
+        function renderLogTable() {
+            const tbody = document.getElementById('sensor-log-body');
+            tbody.innerHTML = state.logs.map(row => `
+                <tr class="hover:bg-slate-50/80 transition-colors">
+                    <td class="py-2.5 px-4 font-mono text-slate-600">${row.time}</td>
+                    <td class="py-2.5 px-4 font-medium text-slate-800">${row.location}</td>
+                    <td class="py-2.5 px-4 font-semibold text-amber-700">${row.temp} °C</td>
+                    <td class="py-2.5 px-4 font-semibold text-sky-700">${row.humidity} %</td>
+                    <td class="py-2.5 px-4">${row.leafPct}%</td>
+                    <td class="py-2.5 px-4 font-semibold text-eco-800">${row.ph}</td>
+                    <td class="py-2.5 px-4">
+                        <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold ${row.statusClass}">${row.status}</span>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function manualRefresh() {
+            const icon = document.getElementById('refresh-icon');
+            icon.classList.add('animate-spin');
+            setTimeout(() => icon.classList.remove('animate-spin'), 500);
+            pushTelemetryPoint();
+            updateUI();
+            showToast('Data Diperbarui', 'Pembacaan terbaru dari ESP32 berhasil dimuat.', 'info');
+        }
+
+        function openTeamModal() {
+            const modal = document.getElementById('team-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            lucide.createIcons();
+        }
+
+        function closeTeamModal() {
+            const modal = document.getElementById('team-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function toggleLiveStream() {
+            state.liveStream = !state.liveStream;
+            const btn = document.getElementById('live-toggle-btn');
+            const text = document.getElementById('live-text');
+            const icon = document.getElementById('live-icon');
+
+            if (state.liveStream) {
+                btn.className = 'flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-eco-800 text-white hover:bg-eco-700 shadow-sm transition-all';
+                text.textContent = 'Live: ON';
+                icon.classList.add('animate-pulse');
+                showToast('Live Stream Aktif', 'Menerima paket data telemetri ESP32 setiap 2.5 detik.', 'info');
+            } else {
+                btn.className = 'flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-200 text-slate-700 hover:bg-slate-300 transition-all';
+                text.textContent = 'Live: PAUSE';
+                icon.classList.remove('animate-pulse');
+                showToast('Live Stream Dijeda', 'Grafik dan pembacaan otomatis dihentikan sementara.', 'warning');
+            }
+        }
+
+        function changeLocation() {
+            const select = document.getElementById('location-select');
+            state.location = select.value;
+            showToast('Unit Lokasi Diganti', `Menampilkan telemetri dari ${state.location}`, 'info');
+            pushTelemetryPoint();
+        }
+
+        function clearLogs() {
+            state.logs = [];
+            renderLogTable();
+            showToast('Log Dibersihkan', 'Riwayat tabel sensor telah di-reset.', 'info');
+        }
+
+        function exportCSV() {
+            if (state.logs.length === 0) {
+                showToast('Data Kosong', 'Belum ada log sensor untuk diekspor.', 'warning');
+                return;
+            }
+            const headers = ['Timestamp (WIB)', 'Unit Lokasi', 'Suhu (C)', 'Kelembapan (%)', 'Kapasitas (%)', 'pH', 'Status'];
+            const rows = state.logs.map(l => [l.time, `"${l.location}"`, l.temp, l.humidity, l.leafPct, l.ph, `"${l.status}"`]);
+            const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
+            
+            const encodedUri = encodeURI(csvContent);
+            const link = document.createElement('a');
+            link.setAttribute('href', encodedUri);
+            link.setAttribute('download', `Laporan_EcoBucket_UPJ_${new Date().toISOString().slice(0,10)}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            showToast('Unduh Laporan CSV Berhasil', 'File log data sensor ESP32 berhasil diunduh.', 'success');
+        }
+
+        // --- NAVIGATION & RESPONSIVE SIDEBAR ---
+        function toggleSidebar() {
+            const sidebar = document.getElementById('sidebar');
+            const overlay = document.getElementById('mobile-overlay');
+            sidebar.classList.toggle('-translate-x-full');
+            overlay.classList.toggle('hidden');
+        }
+
+        function switchTab(section) {
+            // Highlight nav item
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                btn.classList.remove('bg-eco-800', 'text-white', 'shadow-sm');
+                btn.classList.add('text-emerald-100/80');
+            });
+            const activeNav = document.getElementById(`nav-${section}`);
+            if (activeNav) {
+                activeNav.classList.remove('text-emerald-100/80');
+                activeNav.classList.add('bg-eco-800', 'text-white', 'shadow-sm');
+            }
+
+            // Smooth scroll to section
+            const sectionMap = {
+                overview: 'section-kpi',
+                chambers: 'section-chambers',
+                analytics: 'section-analytics',
+                logs: 'section-logs'
+            };
+            const target = document.getElementById(sectionMap[section]);
+            if (target) {
+                target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+
+            // Close sidebar on mobile
+            if (window.innerWidth < 1024) {
+                toggleSidebar();
+            }
+        }
+
+        // --- SIMULATION LOOP (Every 2.5 seconds) ---
+        setInterval(() => {
+            if (!state.liveStream) return;
+
+            // Micro-fluctuations to simulate real ESP32 DHT22 / DS18B20 sensors
+            const tempDelta = (Math.random() - 0.48) * 0.4;
+            const humDelta = (Math.random() - 0.5) * 0.6;
+
+            state.temp = Number((state.temp + tempDelta).toFixed(1));
+            state.humidity = Number(Math.min(75, Math.max(40, state.humidity + humDelta)).toFixed(1));
+
+            // If fan is ON during overheat, gradually cool down slightly
+            if (state.scenario === 'overheat' && state.actuators.fan && state.temp > 63.5) {
+                state.temp = Number((state.temp - 0.25).toFixed(1));
+            }
+
+            pushTelemetryPoint();
+            updateUI();
+        }, 2500);
+
+        // Initial Boot
+        window.onload = function() {
+            pushTelemetryPoint();
+            updateUI();
+        };
+    </script>
+</body>
+</html>
